@@ -3,10 +3,18 @@
 import { createReplayFeed, games, type Feed, type GameHeader } from "@osb/gameplay";
 import { useEffect, useMemo, useState } from "react";
 import { io } from "socket.io-client";
-import { createLiveFeed, type LiveFeedError, type SocketLike } from "./liveFeed";
+import { createLiveFeed, type LiveFeedError, type LiveFeedStatus, type SocketLike } from "./liveFeed";
 
 export type GameFeedMode = "live" | "replay";
-export type GameFeed = { feed: Feed | null; game: GameHeader | null; myPlayerId: string; mode: GameFeedMode; error: LiveFeedError | null };
+export type GameFeed = {
+  feed: Feed | null;
+  game: GameHeader | null;
+  myPlayerId: string;
+  mode: GameFeedMode;
+  error: LiveFeedError | null;
+  /** The server's feed health while the provider is down (live only); `null` when plays are flowing. */
+  status: LiveFeedStatus | null;
+};
 
 export function feedMode(env: string | undefined): GameFeedMode {
   return env === "replay" ? "replay" : "live";
@@ -51,6 +59,7 @@ export function useGameFeed(gameId: string, playerId: string, connect: () => Soc
   const mode = feedMode(process.env.NEXT_PUBLIC_GAMEPLAY_FEED);
   const [game, setGame] = useState<GameHeader | null>(null);
   const [error, setError] = useState<LiveFeedError | null>(null);
+  const [status, setStatus] = useState<LiveFeedStatus | null>(null);
   const [socket, setSocket] = useState<Socket | null>(null);
 
   useEffect(() => {
@@ -81,14 +90,17 @@ export function useGameFeed(gameId: string, playerId: string, connect: () => Soc
     if (!live) return;
     const offGame = live.onGame(setGame);
     const offError = live.onError(setError);
+    const offStatus = live.onStatus(setStatus);
     return () => {
       offGame();
       offError();
+      offStatus();
       setGame(null);
       setError(null);
+      setStatus(null);
     };
   }, [live]);
 
-  if (replay) return { feed: replay.feed, game: replay.game, myPlayerId: replay.myPlayerId, mode, error: null };
-  return { feed: live, game, myPlayerId: playerId, mode, error };
+  if (replay) return { feed: replay.feed, game: replay.game, myPlayerId: replay.myPlayerId, mode, error: null, status: null };
+  return { feed: live, game, myPlayerId: playerId, mode, error, status };
 }

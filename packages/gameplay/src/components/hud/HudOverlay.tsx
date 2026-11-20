@@ -17,14 +17,21 @@ type Props = {
   playerName: string;
   feed: Feed | null;
   onExit: () => void;
+  /** One-line status shown top center, above the mission card (for example while the live feed reconnects). */
+  notice?: string;
 };
 
 /** Cinematic heads-up display: four corners plus center lanes, over the scene. Only Exit takes pointer events. */
-export function HudOverlay({ state, game, myTeamId, playerName, feed, onExit }: Props) {
+export function HudOverlay({ state, game, myTeamId, playerName, feed, onExit, notice }: Props) {
   const entries = usePlayLog(feed);
   const card = useMissionCard(state, { playerName, matchup: `${game.home.abbreviation} vs ${game.away.abbreviation}` });
   return (
     <div className="pointer-events-none absolute inset-0 z-10 p-3 md:p-6 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-[400ms]">
+      {notice ? (
+        <div className="absolute inset-x-0 top-3 flex justify-center md:top-6">
+          <p aria-live="polite" className="font-display text-xs tracking-[0.4em] text-hud-chrome">{notice}</p>
+        </div>
+      ) : null}
       <div className="absolute left-3 top-3 md:left-6 md:top-6">
         <ClockPanel clock={state.clock} onExit={onExit} />
       </div>

@@ -37,7 +37,7 @@ describe("GameplayScreen", () => {
     push.mockClear();
     canvasCallsReady.current = false;
     missionGrading.mockClear();
-    gameFeed.mockReturnValue({ feed: null, game: null, myPlayerId: "p1", mode: "live", error: null });
+    gameFeed.mockReturnValue({ feed: null, game: null, myPlayerId: "p1", mode: "live", error: null, status: null });
   });
 
   it("redirects to /missions when the user has no active mission", async () => {
@@ -152,5 +152,31 @@ describe("GameplayScreen", () => {
     gameFeed.mockReturnValue({ feed: fakeFeed, game, myPlayerId: "p1", mode: "replay", error: null });
     render(<GameplayScreen gameId="1" playerId="p1" />);
     expect(missionGrading.mock.lastCall?.[0].enabled).toBe(false);
+  });
+  it("shows the server's feed status before the header instead of failing, keeping the scene", () => {
+    const fakeFeed = { start: vi.fn(), stop: vi.fn(), pause: vi.fn(), step: vi.fn(), onEvent: vi.fn(() => () => {}) };
+    gameFeed.mockReturnValue({ feed: fakeFeed, game: null, myPlayerId: "p1", mode: "live", error: null, status: { status: "retrying", message: "The live feed is temporarily unavailable. Retrying.", retryInMs: 10000 } });
+    activeMission.mockReturnValue(pointsMission);
+    render(<GameplayScreen gameId="1" playerId="p1" />);
+    expect(screen.getByText("LIVE FEED TEMPORARILY UNAVAILABLE")).toBeInTheDocument();
+    expect(screen.getByText("The live feed is temporarily unavailable. Retrying.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to hangar" })).toHaveAttribute("href", "/hangar");
+    expect(screen.getByTestId("canvas")).toBeInTheDocument();
+    expect(screen.queryByText(/connecting to mission control/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "LIVE FEED UNAVAILABLE" })).not.toBeInTheDocument();
+    expect(fakeFeed.stop).not.toHaveBeenCalled();
+  });
+
+  it("shows a reconnecting notice in the HUD after the header", () => {
+    const fakeFeed = { start: vi.fn(), stop: vi.fn(), pause: vi.fn(), step: vi.fn(), onEvent: vi.fn(() => () => {}) };
+    const game = { id: "1", date: "d", home: { id: "H", name: "H", abbreviation: "HOM", players: [{ id: "p1", name: "P One" }] }, away: { id: "A", name: "A", abbreviation: "AWY", players: [] } };
+    activeMission.mockReturnValue(pointsMission);
+    gameFeed.mockReturnValue({ feed: fakeFeed, game, myPlayerId: "p1", mode: "live", error: null, status: { status: "retrying", message: "down", retryInMs: 20000 } });
+    const { rerender } = render(<GameplayScreen gameId="1" playerId="p1" />);
+    expect(screen.getByText("LIVE FEED RECONNECTING…")).toBeInTheDocument();
+    expect(screen.queryByText("down")).not.toBeInTheDocument();
+    gameFeed.mockReturnValue({ feed: fakeFeed, game, myPlayerId: "p1", mode: "live", error: null, status: null });
+    rerender(<GameplayScreen gameId="1" playerId="p1" />);
+    expect(screen.queryByText("LIVE FEED RECONNECTING…")).not.toBeInTheDocument();
   });
 });

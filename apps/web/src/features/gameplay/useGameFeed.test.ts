@@ -93,6 +93,7 @@ describe("useGameFeed (errors)", () => {
     expect(result.current.error).toEqual({ reason: "server", message: "Unknown game 1" });
     rerender({ g: "2" });
     expect(result.current.error).toBeNull();
+    expect(result.current.status).toBeNull();
   });
 });
 
@@ -107,5 +108,29 @@ describe("useGameFeed (replay)", () => {
     expect(result.current.myPlayerId).toBe(games[0].home.players[0].id);
     expect(result.current.feed).not.toBeNull();
     expect(result.current.error).toBeNull();
+  });
+});
+
+describe("useGameFeed (status)", () => {
+  it("exposes the live feed status and clears it when the game changes", () => {
+    const handlers = new Map<string, (p: any) => void>();
+    const connect = vi.fn(() => ({
+      connected: true,
+      emit: vi.fn(),
+      on: vi.fn((e: string, cb: (p: any) => void) => { handlers.set(e, cb); }),
+      off: vi.fn(),
+      disconnect: vi.fn(),
+    }));
+    const { result, rerender } = renderHook((p: { g: string }) => useGameFeed(p.g, "h1", connect), { initialProps: { g: "1" } });
+    expect(result.current.status).toBeNull();
+    act(() => {
+      result.current.feed!.start();
+    });
+    act(() => {
+      handlers.get(SOCKET_EVENTS.feedStatus)?.({ gameId: 1, status: "retrying", retryInMs: 10000, message: "Provider down" });
+    });
+    expect(result.current.status).toEqual({ status: "retrying", message: "Provider down", retryInMs: 10000 });
+    rerender({ g: "2" });
+    expect(result.current.status).toBeNull();
   });
 });

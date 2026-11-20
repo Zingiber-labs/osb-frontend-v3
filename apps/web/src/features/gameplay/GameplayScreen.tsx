@@ -27,7 +27,7 @@ export function GameplayScreen({ gameId, playerId }: Props) {
   const router = useRouter();
   const { data: session } = useSession();
   const active = useActiveMission();
-  const { feed, game, myPlayerId, mode, error: feedError } = useGameFeed(gameId, playerId);
+  const { feed, game, myPlayerId, mode, error: feedError, status: feedStatus } = useGameFeed(gameId, playerId);
   // A failed feed only blocks the screen while there is no header; after it, the HUD keeps what was played.
   const feedFailed = Boolean(feedError && !game);
 
@@ -134,7 +134,13 @@ export function GameplayScreen({ gameId, playerId }: Props) {
     <section className="fixed inset-0 z-30 flex flex-col bg-slate-950">
       <h1 className="sr-only">Game Play</h1>
       {game && mission ? (
-        <HudOverlay state={state} game={game} myTeamId={myTeamId} playerName={playerName} feed={feed} onExit={exit} />
+        <HudOverlay state={state} game={game} myTeamId={myTeamId} playerName={playerName} feed={feed} onExit={exit} notice={feedStatus ? "LIVE FEED RECONNECTING…" : undefined} />
+      ) : feedStatus ? (
+        <div className="absolute inset-x-0 top-6 z-10 flex flex-col items-center gap-2 text-center font-display text-sm tracking-[0.4em] text-hud-chrome">
+          <span>LIVE FEED TEMPORARILY UNAVAILABLE</span>
+          <span aria-live="polite" className="font-sans text-xs tracking-normal text-slate-300">{feedStatus.message}</span>
+          <Link href="/hangar" className="font-sans text-xs tracking-normal underline">Back to hangar</Link>
+        </div>
       ) : (
         <div className="pointer-events-none absolute inset-x-0 top-6 z-10 text-center font-display text-sm tracking-[0.4em] text-hud-chrome">
           CONNECTING TO MISSION CONTROL…
