@@ -27,19 +27,17 @@ export function HudOverlay({ state, game, myTeamId, playerName, feed, onExit, no
   const card = useMissionCard(state, { playerName, matchup: `${game.home.abbreviation} vs ${game.away.abbreviation}` });
   return (
     <div className="pointer-events-none absolute inset-0 z-10 p-3 md:p-6 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-[400ms]">
-      {/* Below the corner panels on phones (they fill the top row), between them from md up; always above the mission card at 12%. */}
-      {notice ? (
-        <div className="absolute inset-x-0 top-14 flex justify-center md:top-6">
-          <p aria-live="polite" className="font-display text-xs tracking-[0.4em] text-hud-chrome">{notice}</p>
-        </div>
-      ) : null}
       <div className="absolute left-3 top-3 md:left-6 md:top-6">
         <ClockPanel clock={state.clock} onExit={onExit} />
       </div>
       <div className="absolute right-3 top-3 md:right-6 md:top-6">
         <ScorePanel clock={state.clock} game={game} myTeamId={myTeamId} stats={state.myPlayerStats} />
       </div>
-      <div className="absolute inset-x-[22%] top-[12%] flex justify-center lg:inset-x-[18%]">
+      {/* The notice shares the card lane: below the corner panels by construction, and the card moves down while it shows. */}
+      <div className="absolute inset-x-[22%] top-[12%] flex flex-col items-center gap-2 lg:inset-x-[18%]">
+        {notice ? (
+          <p aria-live="polite" className="text-center font-display text-xs tracking-[0.2em] text-hud-chrome md:tracking-[0.4em]">{notice}</p>
+        ) : null}
         <MissionCard card={card} />
       </div>
       <div className="absolute bottom-3 left-3 md:bottom-6 md:left-6">
