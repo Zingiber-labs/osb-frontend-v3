@@ -19,6 +19,10 @@ export function usePlayLog(feed: Feed | null, limit = 4): PlayEntry[] {
   useEffect(() => {
     if (!feed) return;
     return feed.onEvent((event) => {
+      if (event.kind === "reset") {
+        setLog({ feed, list: [] });
+        return;
+      }
       const tone = toneFor(event);
       if (!tone || !("label" in event) || !event.label) return;
       const entry: PlayEntry = { id: nextId.current++, label: event.label, tone };

@@ -45,4 +45,18 @@ describe("usePlayLog", () => {
     act(() => a.emit({ kind: "score", side: "mine", points: 2, byMyPlayer: false, label: "Y +2", at: at() }));
     expect(result.current).toHaveLength(0);
   });
+
+  it("ignores sync and clears the log on reset", () => {
+    const feed = createTestFeed();
+    const { result } = renderHook(() => usePlayLog(feed));
+    act(() => {
+      feed.emit({ kind: "score", side: "mine", points: 2, byMyPlayer: false, label: "X +2", at: at() });
+      feed.emit({ kind: "sync" });
+    });
+    expect(result.current.map((e) => e.label)).toEqual(["X +2"]);
+    act(() => feed.emit({ kind: "reset" }));
+    expect(result.current).toHaveLength(0);
+    act(() => feed.emit({ kind: "score", side: "theirs", points: 3, byMyPlayer: false, label: "Y +3", at: at() }));
+    expect(result.current.map((e) => e.label)).toEqual(["Y +3"]);
+  });
 });

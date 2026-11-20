@@ -86,6 +86,10 @@ export class ScenarioRenderer implements RendererPort {
     this.queue?.enqueue(actions);
   }
 
+  reset(): void {
+    this.queue?.clear();
+  }
+
   whenIdle(): Promise<void> {
     return this.queue ? this.queue.whenIdle() : Promise.resolve();
   }
