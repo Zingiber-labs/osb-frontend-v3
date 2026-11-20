@@ -27,8 +27,9 @@ export function HudOverlay({ state, game, myTeamId, playerName, feed, onExit, no
   const card = useMissionCard(state, { playerName, matchup: `${game.home.abbreviation} vs ${game.away.abbreviation}` });
   return (
     <div className="pointer-events-none absolute inset-0 z-10 p-3 md:p-6 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-[400ms]">
+      {/* Below the corner panels on phones (they fill the top row), between them from md up; always above the mission card at 12%. */}
       {notice ? (
-        <div className="absolute inset-x-0 top-3 flex justify-center md:top-6">
+        <div className="absolute inset-x-0 top-14 flex justify-center md:top-6">
           <p aria-live="polite" className="font-display text-xs tracking-[0.4em] text-hud-chrome">{notice}</p>
         </div>
       ) : null}
