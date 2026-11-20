@@ -15,7 +15,11 @@ export function buildTimeline(game: RecordedGame, myPlayerId: string, speed: num
   const plays = [...game.plays].sort((a, b) => a.order - b.order);
   const first = plays[0];
   const tipoffAt: Clock = first ? clockOf(first) : { period: 1, secondsLeft: 720, home: 0, away: 0 };
-  const items: TimelineItem[] = [{ event: { kind: "tipoff", at: tipoffAt }, delayMs: 0 }];
+  // A recording has no history to catch up on: sync first so the scene animates from the tipoff.
+  const items: TimelineItem[] = [
+    { event: { kind: "sync" }, delayMs: 0 },
+    { event: { kind: "tipoff", at: tipoffAt }, delayMs: 0 },
+  ];
 
   let pendingMs = 0;
   let prev: RecordedPlay | undefined;
@@ -56,6 +60,8 @@ export function createReplayFeed(game: RecordedGame, opts: { myPlayerId: string;
 
   const schedule = () => {
     clearTimer();
+    // Zero-delay items are due now: deliver them synchronously rather than via a timer.
+    while (running && index < timeline.length && timeline[index].delayMs === 0) deliverNext();
     if (!running || index >= timeline.length) {
       running = false;
       return;
