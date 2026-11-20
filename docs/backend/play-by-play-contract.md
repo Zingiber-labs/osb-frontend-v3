@@ -23,9 +23,9 @@ All ids are the backend's numeric game and player ids, sent as strings where the
 
 `gameError` (instead of `gameInfo`)
 ```json
-{ "gameId": 21718083, "message": "Unknown game 21718083" }
+{ "gameId": 21718083, "code": "FEED_UNAVAILABLE", "message": "The live feed is busy. Please try again shortly." }
 ```
-- Sent instead of `gameInfo` when the game is unknown or the subscribed player is not on either roster.
+- Sent instead of `gameInfo` when the game is unknown, the subscribed player is not on either roster, or the server cannot serve the feed. `code` is optional and ignored by the client.
 - `message` is shown to the user as is, so keep it short and human-readable.
 - If neither `gameInfo` nor `gameError` arrives within 15 s of subscribing, the client gives up and shows "We could not reach the live game feed."
 
@@ -39,6 +39,26 @@ All ids are the backend's numeric game and player ids, sent as strings where the
 - `kind`: `score | block | steal | turnover | period | final | other`. `points` (1, 2, 3) only for `score`.
 - `period` plays mark the start of a period; `final` is the last play and carries the final score.
 - `other` plays are ignored by the client but keep the clock honest; sending them is optional.
+
+`gameSyncComplete` (once per subscribe, after the history)
+```json
+{ "gameId": 21718083 }
+```
+- Marks the end of the plays the client missed (on join, reconnect, or after a reset). The client applies everything before it to its state without animations and animates every play after it once, in order.
+- If the history already contains the `final` play, the client shows the result as soon as it receives this event.
+
+`gameReset` (rare)
+```json
+{ "gameId": 21718083 }
+```
+- The provider corrected the game. The client drops its state and `order` counter, then rebuilds from the plays that follow, which start at `order` 1 and end with another `gameSyncComplete`.
+
+`gameFeedStatus` (while the provider feed is unavailable)
+```json
+{ "gameId": 21718083, "status": "retrying", "lastSyncedAt": null, "retryInMs": 10000, "message": "The live feed is temporarily unavailable. Retrying." }
+```
+- Sent instead of plays while the server retries the provider (backoff grows: 10 s, 20 s, 40 s). The client shows the status and keeps the scene; it extends its header wait by `retryInMs` when the status arrives before `gameInfo`.
+- Any status other than `retrying`, or any `gameInfo` or `gamePlay`, clears it on the client.
 
 ## Grading (`POST /missions/process-game`)
 - Live mode only, and only after `gameInfo` arrives; replay mode never posts.
