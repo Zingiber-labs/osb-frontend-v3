@@ -70,13 +70,16 @@ export function GameplayScreen({ gameId, playerId }: Props) {
     const cap = new Promise<void>((resolve) => { timer = setTimeout(resolve, RESULT_MAX_WAIT_MS); });
     const idle = renderer ? renderer.whenIdle() : cap;
     void Promise.race([idle, cap]).then(() => {
-      if (!cancelled) setShowResult(true);
+      if (cancelled) return;
+      setShowResult(true);
+      // The session is over for the player: a late correction (gameReset) must not reopen it.
+      feed?.stop();
     });
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [finished, renderer]);
+  }, [finished, renderer, feed]);
 
   const grading = useMissionGrading({
     userId: session?.id,
@@ -135,15 +138,21 @@ export function GameplayScreen({ gameId, playerId }: Props) {
       <h1 className="sr-only">Game Play</h1>
       {game && mission ? (
         <HudOverlay state={state} game={game} myTeamId={myTeamId} playerName={playerName} feed={feed} onExit={exit} notice={feedStatus ? "LIVE FEED RECONNECTING…" : undefined} />
-      ) : feedStatus ? (
-        <div className="absolute inset-x-0 top-6 z-10 flex flex-col items-center gap-2 text-center font-display text-sm tracking-[0.4em] text-hud-chrome">
-          <span>LIVE FEED TEMPORARILY UNAVAILABLE</span>
-          <span aria-live="polite" className="font-sans text-xs tracking-normal text-slate-300">{feedStatus.message}</span>
-          <Link href="/hangar" className="font-sans text-xs tracking-normal underline">Back to hangar</Link>
-        </div>
       ) : (
-        <div className="pointer-events-none absolute inset-x-0 top-6 z-10 text-center font-display text-sm tracking-[0.4em] text-hud-chrome">
-          CONNECTING TO MISSION CONTROL…
+        <div
+          role="status"
+          aria-live="polite"
+          className={`absolute inset-x-0 top-6 z-10 text-center font-display text-sm tracking-[0.4em] text-hud-chrome ${feedStatus ? "flex flex-col items-center gap-2" : "pointer-events-none"}`}
+        >
+          {feedStatus ? (
+            <>
+              <span>LIVE FEED TEMPORARILY UNAVAILABLE</span>
+              <span className="font-sans text-xs tracking-normal text-slate-300">{feedStatus.message}</span>
+              <Link href="/hangar" className="font-sans text-xs tracking-normal underline">Back to hangar</Link>
+            </>
+          ) : (
+            "CONNECTING TO MISSION CONTROL…"
+          )}
         </div>
       )}
       <ScenarioCanvas onReady={handleReady} />

@@ -152,8 +152,15 @@ export function createLiveFeed(socket: SocketLike, opts: { gameId: string; playe
     setStatus(null);
     onIncoming({ play: p });
   };
-  const onSyncComplete = () => onIncoming({ marker: "sync" });
-  const onReset = () => onIncoming({ marker: "reset" });
+  // The server answered with history or a correction: any "reconnecting" notice is stale.
+  const onSyncComplete = () => {
+    setStatus(null);
+    onIncoming({ marker: "sync" });
+  };
+  const onReset = () => {
+    setStatus(null);
+    onIncoming({ marker: "reset" });
+  };
 
   const onFeedStatus = (p: { status?: unknown; message?: unknown; retryInMs?: unknown } | undefined) => {
     if (p?.status !== "retrying") {
@@ -175,7 +182,13 @@ export function createLiveFeed(socket: SocketLike, opts: { gameId: string; playe
     subscribed = true;
     socket.emit(SOCKET_EVENTS.subscribe, { gameId, fromOrder: last });
   };
-  const onConnect = () => subscribe();
+  const onConnect = () => {
+    // A reconnect is treated like joining mid-game: the backend replays the header, the whole history and
+    // gameSyncComplete, and the scene rebuilds silently. So the counters restart (via a reset marker, in arrival
+    // order) and the subscription asks from order 0.
+    if (subscribed) onIncoming({ marker: "reset" });
+    subscribe();
+  };
   const onGameError = (p: { gameId: number; message: string }) => fail({ reason: "server", message: p?.message ?? "The game feed reported an error." });
   // connect_error fires on every failed attempt while socket.io keeps retrying; only reconnect_failed is final.
   const onConnectError = () => {};
@@ -225,7 +238,7 @@ export function createLiveFeed(socket: SocketLike, opts: { gameId: string; playe
       const e = ready.shift();
       if (e) publish(e);
     },
-    // Unsubscribes, detaches, and discards buffered events. `start()` afterwards resubscribes from the last applied order,
+    // Unsubscribes, detaches, and discards buffered events. `start()` afterwards resubscribes from the last applied order (a reconnect, by contrast, rebuilds from order 0),
     // so events translated but not yet delivered are lost; hosts that only want to hold delivery use `pause()`.
     stop() {
       running = false;

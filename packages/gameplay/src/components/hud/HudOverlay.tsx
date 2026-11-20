@@ -35,9 +35,7 @@ export function HudOverlay({ state, game, myTeamId, playerName, feed, onExit, no
       </div>
       {/* The notice shares the card lane: below the corner panels by construction, and the card moves down while it shows. */}
       <div className="absolute inset-x-[22%] top-[12%] flex flex-col items-center gap-2 lg:inset-x-[18%]">
-        {notice ? (
-          <p aria-live="polite" className="text-center font-display text-xs tracking-[0.2em] text-hud-chrome md:tracking-[0.4em]">{notice}</p>
-        ) : null}
+        <p role="status" aria-live="polite" className="text-center font-display text-xs tracking-[0.2em] text-hud-chrome empty:hidden md:tracking-[0.4em]">{notice ?? ""}</p>
         <MissionCard card={card} />
       </div>
       <div className="absolute bottom-3 left-3 md:bottom-6 md:left-6">

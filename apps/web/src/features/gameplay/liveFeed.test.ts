@@ -64,7 +64,7 @@ describe("createLiveFeed", () => {
     expect(events.map((e) => e.kind)).toEqual(["tipoff", "score"]);
   });
 
-  it("drops plays it has already applied and resubscribes from the last order on reconnect", () => {
+  it("drops plays it has already applied and rebuilds from order 0 on reconnect", () => {
     const { socket, emitted, fire } = fakeSocket();
     const feed = createLiveFeed(socket, { gameId: "1", playerId: "h1" });
     const events: GameEvent[] = [];
@@ -77,7 +77,9 @@ describe("createLiveFeed", () => {
     expect(events.filter((e) => e.kind === "score")).toHaveLength(2);
     expect(feed.lastOrder()).toBe(2);
     fire("connect", undefined);
-    expect(emitted.at(-1)).toEqual([SOCKET_EVENTS.subscribe, { gameId: 1, fromOrder: 2 }]);
+    expect(events.at(-1)).toMatchObject({ kind: "reset" });
+    expect(feed.lastOrder()).toBe(0);
+    expect(emitted.at(-1)).toEqual([SOCKET_EVENTS.subscribe, { gameId: 1, fromOrder: 0 }]);
   });
 
   it("pause holds delivery and step releases one event", () => {
@@ -113,6 +115,8 @@ describe("createLiveFeed", () => {
   it("on a not-yet-connected socket subscribes once from the connect handler", () => {
     const { socket, emitted, fire } = fakeSocket(false);
     const feed = createLiveFeed(socket, { gameId: "1", playerId: "h1" });
+    const events: GameEvent[] = [];
+    feed.onEvent((e) => events.push(e));
     feed.start();
     expect(emitted).toEqual([]);
     fire("connect", undefined);
@@ -121,7 +125,8 @@ describe("createLiveFeed", () => {
     fire(SOCKET_EVENTS.play, play(1));
     fire(SOCKET_EVENTS.play, play(2));
     fire("connect", undefined);
-    expect(emitted.at(-1)).toEqual([SOCKET_EVENTS.subscribe, { gameId: 1, fromOrder: 2 }]);
+    expect(events.at(-1)).toMatchObject({ kind: "reset" });
+    expect(emitted.at(-1)).toEqual([SOCKET_EVENTS.subscribe, { gameId: 1, fromOrder: 0 }]);
   });
 
   it("rejects a non-positive-integer game id", () => {
@@ -180,7 +185,32 @@ describe("createLiveFeed", () => {
       expect(events[6]).toMatchObject({ side: "theirs" });
 
       fire("connect", undefined);
-      expect(emitted.at(-1)).toEqual([SOCKET_EVENTS.subscribe, { gameId: 1, fromOrder: 1 }]);
+      expect(emitted.at(-1)).toEqual([SOCKET_EVENTS.subscribe, { gameId: 1, fromOrder: 0 }]);
+      expect(events.filter((e) => e.kind === "reset")).toHaveLength(2);
+    });
+
+    it("a reconnect rebuilds from the replayed history and clears a lingering retrying status on gameSyncComplete", () => {
+      const { socket, fire } = fakeSocket();
+      const feed = createLiveFeed(socket, { gameId: "1", playerId: "h1" });
+      const events: GameEvent[] = [];
+      feed.onEvent((e) => events.push(e));
+      const onStatus = vi.fn();
+      feed.onStatus(onStatus);
+      feed.start();
+      fire(SOCKET_EVENTS.gameInfo, header);
+      fire(SOCKET_EVENTS.play, play(1));
+      fire(SOCKET_EVENTS.play, play(2));
+      fire(SOCKET_EVENTS.syncComplete, { gameId: 1 });
+      const before = events.length;
+      fire(SOCKET_EVENTS.feedStatus, { gameId: 1, status: "retrying", retryInMs: 5000, message: "down" });
+      expect(onStatus).toHaveBeenLastCalledWith(expect.objectContaining({ status: "retrying" }));
+      fire("connect", undefined);
+      fire(SOCKET_EVENTS.gameInfo, header);
+      fire(SOCKET_EVENTS.play, play(1));
+      fire(SOCKET_EVENTS.play, play(2));
+      fire(SOCKET_EVENTS.syncComplete, { gameId: 1 });
+      expect(events.slice(before).map((e) => e.kind)).toEqual(["reset", "tipoff", "score", "score", "sync"]);
+      expect(onStatus).toHaveBeenLastCalledWith(null);
     });
 
     it("a reset before the header is buffered with the plays", () => {
@@ -210,6 +240,18 @@ describe("createLiveFeed", () => {
       fire(SOCKET_EVENTS.feedStatus, { gameId: 1, status: "retrying", lastSyncedAt: null, retryInMs: 10000, message: "The live feed is temporarily unavailable. Retrying." });
       expect(onStatus).toHaveBeenLastCalledWith({ status: "retrying", message: "The live feed is temporarily unavailable. Retrying.", retryInMs: 10000 });
       fire(SOCKET_EVENTS.play, play(1));
+      expect(onStatus).toHaveBeenLastCalledWith(null);
+    });
+
+    it("gameInfo clears an active retrying status", () => {
+      const { socket, fire } = fakeSocket();
+      const feed = createLiveFeed(socket, { gameId: "1", playerId: "h1" });
+      const onStatus = vi.fn();
+      feed.onStatus(onStatus);
+      feed.start();
+      fire(SOCKET_EVENTS.feedStatus, { gameId: 1, status: "retrying", retryInMs: 5000, message: "down" });
+      expect(onStatus).toHaveBeenLastCalledWith(expect.objectContaining({ status: "retrying" }));
+      fire(SOCKET_EVENTS.gameInfo, header);
       expect(onStatus).toHaveBeenLastCalledWith(null);
     });
 
