@@ -16,7 +16,11 @@ export type GameEvent =
   | { kind: "steal"; side: Side; byMyPlayer: boolean; label?: string; at: Clock }
   | { kind: "turnover"; side: Side; byMyPlayer: boolean; label?: string; at: Clock }
   | { kind: "period"; period: number; at: Clock }
-  | { kind: "final"; at: Clock };
+  | { kind: "final"; at: Clock }
+  /** Everything delivered before it was history: fold it into state, never animate it. Feeds emit it once per (re)sync. */
+  | { kind: "sync" }
+  /** The source corrected itself: drop all state and rebuild from the plays that follow (ended by another sync). */
+  | { kind: "reset" };
 
 export type MissionStat = "pts" | "blk" | "stl";
 
