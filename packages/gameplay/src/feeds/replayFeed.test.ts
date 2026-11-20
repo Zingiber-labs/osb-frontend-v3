@@ -16,30 +16,30 @@ describe("findTeamId", () => {
 });
 
 describe("buildTimeline", () => {
-  it("starts with sync and tipoff and resolves side for a home player", () => {
+  it("starts with tipoff and resolves side for a home player", () => {
     const kinds = buildTimeline(testGame, "h1", 1).map((i) => i.event.kind);
-    expect(kinds).toEqual(["sync", "tipoff", "score", "block", "score", "turnover", "period", "score", "final"]);
-    const [, , first, block, second] = buildTimeline(testGame, "h1", 1).map((i) => i.event);
+    expect(kinds).toEqual(["tipoff", "score", "block", "score", "turnover", "period", "score", "final"]);
+    const [, first, block, second] = buildTimeline(testGame, "h1", 1).map((i) => i.event);
     expect(first).toMatchObject({ kind: "score", side: "mine", points: 2, byMyPlayer: true });
     expect(block).toMatchObject({ kind: "block", side: "theirs", byMyPlayer: false });
     expect(second).toMatchObject({ kind: "score", side: "theirs", points: 3, byMyPlayer: false });
   });
 
   it("flips side for an away player", () => {
-    const [, , first, block] = buildTimeline(testGame, "a2", 1).map((i) => i.event);
+    const [, first, block] = buildTimeline(testGame, "a2", 1).map((i) => i.event);
     expect(first).toMatchObject({ side: "theirs", byMyPlayer: false });
     expect(block).toMatchObject({ side: "mine", byMyPlayer: true });
   });
 
-  it("carries the clock and score on every play", () => {
-    const [, , first] = buildTimeline(testGame, "h1", 1);
+  it("carries the clock and score on every event", () => {
+    const [, first] = buildTimeline(testGame, "h1", 1);
     expect(first.event).toMatchObject({ at: { period: 1, secondsLeft: 700, home: 2, away: 0 } });
   });
 
   it("derives delays from the game clock divided by speed and zeroes them across periods", () => {
     const delays = buildTimeline(testGame, "h1", 10).map((i) => i.delayMs);
-    // sync 0; tipoff 0; play1 is 20s after the skipped "other" play; block 20s; score 30s; turnover 10s; period boundary 0; score 10s; final crosses periods 0
-    expect(delays).toEqual([0, 0, 2000, 2000, 3000, 1000, 0, 1000, 0]);
+    // tipoff 0; play1 is 20s after the skipped "other" play; block 20s; score 30s; turnover 10s; period boundary 0; score 10s; final crosses periods 0
+    expect(delays).toEqual([0, 2000, 2000, 3000, 1000, 0, 1000, 0]);
   });
 });
 
@@ -132,6 +132,54 @@ describe("createReplayFeed", () => {
     vi.advanceTimersByTime(3000);
     expect(kinds).toEqual(["sync", "tipoff", "score", "block", "score"]);
   });
+
+  it("delivers sync synchronously inside the first start, before any timer", () => {
+    const { feed, events } = collect();
+    feed.start();
+    expect(events.map((e) => e.kind)).toEqual(["sync"]);
+    vi.advanceTimersByTime(0);
+    expect(events.map((e) => e.kind)).toEqual(["sync", "tipoff"]);
+  });
+
+  it("does not repeat sync when resuming after a pause", () => {
+    const { feed, events } = collect();
+    feed.start();
+    vi.advanceTimersByTime(0);
+    feed.pause();
+    feed.start();
+    vi.advanceTimersByTime(2000);
+    expect(events.map((e) => e.kind)).toEqual(["sync", "tipoff", "score"]);
+  });
+
+  it("a listener that calls step on sync does not double-advance or leak a timer", () => {
+    const feed = createReplayFeed(testGame, { myPlayerId: "h1", speed: 10 });
+    const kinds: string[] = [];
+    feed.onEvent((e) => {
+      kinds.push(e.kind);
+      if (e.kind === "sync") feed.step();
+    });
+    feed.start();
+    expect(kinds).toEqual(["sync", "tipoff"]);
+    vi.advanceTimersByTime(0);
+    expect(kinds).toEqual(["sync", "tipoff"]);
+    vi.advanceTimersByTime(2000);
+    expect(kinds).toEqual(["sync", "tipoff", "score"]);
+    feed.stop();
+    vi.advanceTimersByTime(60_000);
+    expect(kinds).toEqual(["sync", "tipoff", "score"]);
+  });
+
+  it("a listener that calls stop on sync gets nothing further", () => {
+    const feed = createReplayFeed(testGame, { myPlayerId: "h1", speed: 10 });
+    const kinds: string[] = [];
+    feed.onEvent((e) => {
+      kinds.push(e.kind);
+      if (e.kind === "sync") feed.stop();
+    });
+    feed.start();
+    vi.advanceTimersByTime(60_000);
+    expect(kinds).toEqual(["sync"]);
+  });
 });
 
 describe("labels", () => {
@@ -143,7 +191,7 @@ describe("labels", () => {
   });
 
   it("labels score, block, steal and turnover events from the rosters", () => {
-    const [, , score, block, , turnover] = buildTimeline(testGame, "h1", 1).map((i) => i.event);
+    const [, score, block, , turnover] = buildTimeline(testGame, "h1", 1).map((i) => i.event);
     expect(score).toMatchObject({ kind: "score", label: "ONE +2" });
     expect(block).toMatchObject({ kind: "block", label: "TWO BLOCK" });
     expect(turnover).toMatchObject({ kind: "turnover", label: "TWO TURNOVER" });
@@ -154,12 +202,12 @@ describe("labels", () => {
       ...testGame,
       plays: [{ order: 0, period: 1, clockSeconds: 700, homeScore: 0, awayScore: 0, kind: "turnover", teamId: "A", playerIds: [] }],
     };
-    const [, , turnover] = buildTimeline(game, "h1", 1).map((i) => i.event);
+    const [, turnover] = buildTimeline(game, "h1", 1).map((i) => i.event);
     expect(turnover).toMatchObject({ kind: "turnover", side: "theirs", label: "AWY TURNOVER" });
   });
 
-  it("leaves sync, tipoff, period and final without labels", () => {
+  it("leaves period and final without labels", () => {
     const events = buildTimeline(testGame, "h1", 1).map((i) => i.event);
-    for (const e of events) if (e.kind === "sync" || e.kind === "period" || e.kind === "final" || e.kind === "tipoff") expect("label" in e).toBe(false);
+    for (const e of events) if (e.kind === "period" || e.kind === "final" || e.kind === "tipoff") expect("label" in e).toBe(false);
   });
 });
