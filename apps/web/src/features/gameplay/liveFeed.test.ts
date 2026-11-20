@@ -131,6 +131,132 @@ describe("createLiveFeed", () => {
     expect(() => createLiveFeed(socket, { gameId: "1.5", playerId: "h1" })).toThrow("positive integer");
   });
 
+  describe("sync and reset", () => {
+    it("publishes sync after the history that preceded gameSyncComplete", () => {
+      const { socket, fire } = fakeSocket();
+      const feed = createLiveFeed(socket, { gameId: "1", playerId: "h1" });
+      const events: GameEvent[] = [];
+      feed.onEvent((e) => events.push(e));
+      feed.start();
+      fire(SOCKET_EVENTS.gameInfo, header);
+      fire(SOCKET_EVENTS.play, play(1));
+      fire(SOCKET_EVENTS.play, play(2));
+      fire(SOCKET_EVENTS.syncComplete, { gameId: 1 });
+      fire(SOCKET_EVENTS.play, play(3));
+      expect(events.map((e) => e.kind)).toEqual(["tipoff", "score", "score", "sync", "score"]);
+    });
+
+    it("keeps the marker in order when it arrives before the header", () => {
+      const { socket, fire } = fakeSocket();
+      const feed = createLiveFeed(socket, { gameId: "1", playerId: "h1" });
+      const events: GameEvent[] = [];
+      feed.onEvent((e) => events.push(e));
+      feed.start();
+      fire(SOCKET_EVENTS.play, play(1));
+      fire(SOCKET_EVENTS.syncComplete, { gameId: 1 });
+      fire(SOCKET_EVENTS.play, play(2));
+      expect(events).toHaveLength(0);
+      fire(SOCKET_EVENTS.gameInfo, header);
+      expect(events.map((e) => e.kind)).toEqual(["tipoff", "score", "sync", "score"]);
+    });
+
+    it("reset publishes a reset, accepts order 1 again and re-emits a tipoff", () => {
+      const { socket, emitted, fire } = fakeSocket();
+      const feed = createLiveFeed(socket, { gameId: "1", playerId: "h1" });
+      const events: GameEvent[] = [];
+      feed.onEvent((e) => events.push(e));
+      feed.start();
+      fire(SOCKET_EVENTS.gameInfo, header);
+      fire(SOCKET_EVENTS.play, play(1));
+      fire(SOCKET_EVENTS.play, play(2));
+      fire(SOCKET_EVENTS.syncComplete, { gameId: 1 });
+      expect(feed.lastOrder()).toBe(2);
+
+      fire(SOCKET_EVENTS.reset, { gameId: 1 });
+      expect(feed.lastOrder()).toBe(0);
+      fire(SOCKET_EVENTS.play, play(1, { teamId: "A", playerIds: ["a1"] }));
+      fire(SOCKET_EVENTS.syncComplete, { gameId: 1 });
+      expect(events.map((e) => e.kind)).toEqual(["tipoff", "score", "score", "sync", "reset", "tipoff", "score", "sync"]);
+      expect(events[6]).toMatchObject({ side: "theirs" });
+
+      fire("connect", undefined);
+      expect(emitted.at(-1)).toEqual([SOCKET_EVENTS.subscribe, { gameId: 1, fromOrder: 1 }]);
+    });
+
+    it("a reset before the header is buffered with the plays", () => {
+      const { socket, fire } = fakeSocket();
+      const feed = createLiveFeed(socket, { gameId: "1", playerId: "h1" });
+      const events: GameEvent[] = [];
+      feed.onEvent((e) => events.push(e));
+      feed.start();
+      fire(SOCKET_EVENTS.play, play(1));
+      fire(SOCKET_EVENTS.reset, { gameId: 1 });
+      fire(SOCKET_EVENTS.play, play(1));
+      fire(SOCKET_EVENTS.gameInfo, header);
+      expect(events.map((e) => e.kind)).toEqual(["tipoff", "score", "reset", "tipoff", "score"]);
+    });
+  });
+
+  describe("feed status", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("publishes a retrying status and clears it on the next play", () => {
+      const { socket, fire } = fakeSocket();
+      const feed = createLiveFeed(socket, { gameId: "1", playerId: "h1" });
+      const onStatus = vi.fn();
+      feed.onStatus(onStatus);
+      feed.start();
+      fire(SOCKET_EVENTS.gameInfo, header);
+      fire(SOCKET_EVENTS.feedStatus, { gameId: 1, status: "retrying", lastSyncedAt: null, retryInMs: 10000, message: "The live feed is temporarily unavailable. Retrying." });
+      expect(onStatus).toHaveBeenLastCalledWith({ status: "retrying", message: "The live feed is temporarily unavailable. Retrying.", retryInMs: 10000 });
+      fire(SOCKET_EVENTS.play, play(1));
+      expect(onStatus).toHaveBeenLastCalledWith(null);
+    });
+
+    it("treats any non-retrying status as cleared, and replays the current status to a late subscriber", () => {
+      const { socket, fire } = fakeSocket();
+      const feed = createLiveFeed(socket, { gameId: "1", playerId: "h1" });
+      feed.start();
+      fire(SOCKET_EVENTS.feedStatus, { gameId: 1, status: "retrying", retryInMs: 5000, message: "down" });
+      const late = vi.fn();
+      feed.onStatus(late);
+      expect(late).toHaveBeenCalledWith({ status: "retrying", message: "down", retryInMs: 5000 });
+      fire(SOCKET_EVENTS.feedStatus, { gameId: 1, status: "live" });
+      expect(late).toHaveBeenLastCalledWith(null);
+      expect(late).toHaveBeenCalledTimes(2);
+    });
+
+    it("a retrying status before the header pushes the header timeout back by retryInMs", () => {
+      vi.useFakeTimers();
+      const { socket, fire } = fakeSocket();
+      const feed = createLiveFeed(socket, { gameId: "1", playerId: "h1", headerTimeoutMs: 1000 });
+      const onError = vi.fn();
+      feed.onError(onError);
+      feed.start();
+      vi.advanceTimersByTime(900);
+      fire(SOCKET_EVENTS.feedStatus, { gameId: 1, status: "retrying", retryInMs: 10000, message: "down" });
+      vi.advanceTimersByTime(10999);
+      expect(onError).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(onError).toHaveBeenCalledWith(expect.objectContaining({ reason: "timeout" }));
+    });
+
+    it("a status after the header or after stop does not arm a timer", () => {
+      vi.useFakeTimers();
+      const { socket, fire } = fakeSocket();
+      const feed = createLiveFeed(socket, { gameId: "1", playerId: "h1", headerTimeoutMs: 1000 });
+      const onError = vi.fn();
+      feed.onError(onError);
+      feed.start();
+      fire(SOCKET_EVENTS.gameInfo, header);
+      fire(SOCKET_EVENTS.feedStatus, { gameId: 1, status: "retrying", retryInMs: 100, message: "down" });
+      feed.stop();
+      fire(SOCKET_EVENTS.feedStatus, { gameId: 1, status: "retrying", retryInMs: 100, message: "down" });
+      vi.advanceTimersByTime(60000);
+      expect(onError).not.toHaveBeenCalled();
+    });
+  });
+
   describe("errors", () => {
     afterEach(() => vi.useRealTimers());
 
