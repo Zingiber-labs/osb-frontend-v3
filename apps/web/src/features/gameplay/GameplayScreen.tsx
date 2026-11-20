@@ -27,7 +27,7 @@ export function GameplayScreen({ gameId, playerId }: Props) {
   const router = useRouter();
   const { data: session } = useSession();
   const active = useActiveMission();
-  const { feed, game, myPlayerId, mode, error: feedError } = useGameFeed(gameId, playerId);
+  const { feed, game, myPlayerId, mode, error: feedError, status: feedStatus } = useGameFeed(gameId, playerId);
   // A failed feed only blocks the screen while there is no header; after it, the HUD keeps what was played.
   const feedFailed = Boolean(feedError && !game);
 
@@ -49,9 +49,11 @@ export function GameplayScreen({ gameId, playerId }: Props) {
   const state = useScenario(mission && feed ? feed : null, mission ?? PLACEHOLDER_MISSION, renderer);
   const finished = state.status === "won" || state.status === "lost";
 
+  const [showResult, setShowResult] = useState(false);
   // Start without waiting for the game header: in live mode the header only arrives after start() subscribes,
-  // and the live feed buffers plays until it does; the replay feed's first event is the tipoff.
-  const canStart = Boolean(mission && feed && renderer && !feedFailed);
+  // and the live feed buffers plays until it does; the replay feed delivers sync and then the tipoff.
+  // Never after the result: the feed was stopped when the overlay showed, and a restart would resubscribe.
+  const canStart = Boolean(mission && feed && renderer && !feedFailed && !showResult);
   useEffect(() => {
     if (!canStart || !feed) return;
     feed.start();
@@ -62,7 +64,6 @@ export function GameplayScreen({ gameId, playerId }: Props) {
     if (feedFailed && feed) feed.stop();
   }, [feedFailed, feed]);
 
-  const [showResult, setShowResult] = useState(false);
   useEffect(() => {
     if (!finished) return;
     let cancelled = false;
@@ -70,13 +71,16 @@ export function GameplayScreen({ gameId, playerId }: Props) {
     const cap = new Promise<void>((resolve) => { timer = setTimeout(resolve, RESULT_MAX_WAIT_MS); });
     const idle = renderer ? renderer.whenIdle() : cap;
     void Promise.race([idle, cap]).then(() => {
-      if (!cancelled) setShowResult(true);
+      if (cancelled) return;
+      setShowResult(true);
+      // The session is over for the player: a late correction (gameReset) must not reopen it.
+      feed?.stop();
     });
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [finished, renderer]);
+  }, [finished, renderer, feed]);
 
   const grading = useMissionGrading({
     userId: session?.id,
@@ -134,10 +138,22 @@ export function GameplayScreen({ gameId, playerId }: Props) {
     <section className="fixed inset-0 z-30 flex flex-col bg-slate-950">
       <h1 className="sr-only">Game Play</h1>
       {game && mission ? (
-        <HudOverlay state={state} game={game} myTeamId={myTeamId} playerName={playerName} feed={feed} onExit={exit} />
+        <HudOverlay state={state} game={game} myTeamId={myTeamId} playerName={playerName} feed={feed} onExit={exit} notice={feedStatus ? "LIVE FEED RECONNECTING…" : undefined} />
       ) : (
-        <div className="pointer-events-none absolute inset-x-0 top-6 z-10 text-center font-display text-sm tracking-[0.4em] text-hud-chrome">
-          CONNECTING TO MISSION CONTROL…
+        <div
+          role="status"
+          aria-live="polite"
+          className={`absolute inset-x-0 top-6 z-10 text-center font-display text-sm tracking-[0.4em] text-hud-chrome ${feedStatus ? "flex flex-col items-center gap-2" : "pointer-events-none"}`}
+        >
+          {feedStatus ? (
+            <>
+              <span>LIVE FEED TEMPORARILY UNAVAILABLE</span>
+              <span className="font-sans text-xs tracking-normal text-slate-300">{feedStatus.message}</span>
+              <Link href="/hangar" className="font-sans text-xs tracking-normal underline">Back to hangar</Link>
+            </>
+          ) : (
+            "CONNECTING TO MISSION CONTROL…"
+          )}
         </div>
       )}
       <ScenarioCanvas onReady={handleReady} />

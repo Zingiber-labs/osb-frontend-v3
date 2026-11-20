@@ -20,7 +20,11 @@ function captioned<A extends ShipAction>(action: A, label: string | undefined): 
 }
 
 export function reduce(state: ScenarioState, event: GameEvent): ReduceResult {
-  if (state.status === "won" || state.status === "lost") {
+  // A correction can arrive after a wrongly recorded final, so reset bypasses the terminal guard.
+  if (event.kind === "reset") {
+    return { state: createInitialState(state.mission), actions: [] };
+  }
+  if (event.kind === "sync" || state.status === "won" || state.status === "lost") {
     return { state, actions: [] };
   }
 

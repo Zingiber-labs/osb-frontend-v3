@@ -36,6 +36,7 @@ export function createReplayFeed(game: RecordedGame, opts: { myPlayerId: string;
   let index = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let running = false;
+  let synced = false;
 
   const clearTimer = () => {
     if (timer) {
@@ -71,6 +72,11 @@ export function createReplayFeed(game: RecordedGame, opts: { myPlayerId: string;
     start() {
       if (running) return;
       running = true;
+      if (!synced) {
+        // A recording has no history to catch up on: sync once, before the first timer, so the scene animates from the tipoff.
+        synced = true;
+        for (const l of listeners) l({ kind: "sync" });
+      }
       schedule();
     },
     pause() {

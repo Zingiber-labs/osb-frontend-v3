@@ -6,8 +6,8 @@ import type { RendererPort } from "../renderer/RendererPort";
 
 /**
  * The only bridge between feed, engine and renderer.
- * Folds every feed event through `reduce`, pushes actions and state to the renderer,
- * and exposes the current state to React.
+ * Folds every feed event through `reduce`, pushes state to the renderer on every event and actions only once the
+ * feed has synced (history is never animated), and exposes the current state to React.
  */
 export function useScenario(feed: Feed | null, mission: MissionConfig, renderer: RendererPort | null): ScenarioState {
   const [state, setState] = useState<ScenarioState>(() => createInitialState(mission));
@@ -23,10 +23,19 @@ export function useScenario(feed: Feed | null, mission: MissionConfig, renderer:
     stateRef.current = initial;
     setState(initial);
     if (!feed) return;
+    // Everything before the feed's first `sync` (and after a `reset`) is history: fold it into state, never animate it.
+    let synced = false;
     return feed.onEvent((event) => {
       const { state: next, actions } = reduce(stateRef.current, event);
       stateRef.current = next;
-      if (actions.length > 0) rendererRef.current?.enqueue(actions);
+      if (event.kind === "reset") {
+        synced = false;
+        rendererRef.current?.reset();
+      } else if (event.kind === "sync") {
+        synced = true;
+      } else if (synced && actions.length > 0) {
+        rendererRef.current?.enqueue(actions);
+      }
       rendererRef.current?.syncState(next);
       setState(next);
     });

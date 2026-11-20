@@ -33,7 +33,7 @@ describe("buildTimeline", () => {
 
   it("carries the clock and score on every event", () => {
     const [, first] = buildTimeline(testGame, "h1", 1);
-    expect(first.event.at).toEqual({ period: 1, secondsLeft: 700, home: 2, away: 0 });
+    expect(first.event).toMatchObject({ at: { period: 1, secondsLeft: 700, home: 2, away: 0 } });
   });
 
   it("derives delays from the game clock divided by speed and zeroes them across periods", () => {
@@ -54,22 +54,22 @@ describe("createReplayFeed", () => {
     return { feed, events };
   }
 
-  it("emits tipoff immediately on start and the next event after its delay", () => {
+  it("emits sync and tipoff immediately on start and the next event after its delay", () => {
     const { feed, events } = collect();
     feed.start();
     vi.advanceTimersByTime(0);
-    expect(events.map((e) => e.kind)).toEqual(["tipoff"]);
+    expect(events.map((e) => e.kind)).toEqual(["sync", "tipoff"]);
     vi.advanceTimersByTime(1999);
-    expect(events).toHaveLength(1);
+    expect(events).toHaveLength(2);
     vi.advanceTimersByTime(1);
-    expect(events.map((e) => e.kind)).toEqual(["tipoff", "score"]);
+    expect(events.map((e) => e.kind)).toEqual(["sync", "tipoff", "score"]);
   });
 
   it("delivers everything by the end of the timeline", () => {
     const { feed, events } = collect();
     feed.start();
     vi.advanceTimersByTime(60_000);
-    expect(events).toHaveLength(8);
+    expect(events).toHaveLength(9);
     expect(events.at(-1)?.kind).toBe("final");
   });
 
@@ -79,12 +79,12 @@ describe("createReplayFeed", () => {
     vi.advanceTimersByTime(0);
     feed.pause();
     vi.advanceTimersByTime(10_000);
-    expect(events).toHaveLength(1);
+    expect(events).toHaveLength(2);
     feed.step();
-    expect(events.map((e) => e.kind)).toEqual(["tipoff", "score"]);
+    expect(events.map((e) => e.kind)).toEqual(["sync", "tipoff", "score"]);
     feed.start();
     vi.advanceTimersByTime(2000);
-    expect(events.map((e) => e.kind)).toEqual(["tipoff", "score", "block"]);
+    expect(events.map((e) => e.kind)).toEqual(["sync", "tipoff", "score", "block"]);
   });
 
   it("unsubscribe stops that listener", () => {
@@ -97,8 +97,8 @@ describe("createReplayFeed", () => {
     vi.advanceTimersByTime(0);
     offA();
     vi.advanceTimersByTime(2000);
-    expect(a).toEqual(["tipoff"]);
-    expect(b).toEqual(["tipoff", "score"]);
+    expect(a).toEqual(["sync", "tipoff"]);
+    expect(b).toEqual(["sync", "tipoff", "score"]);
   });
 
   it("stop ends delivery permanently", () => {
@@ -109,10 +109,10 @@ describe("createReplayFeed", () => {
     vi.advanceTimersByTime(0);
     feed.stop();
     vi.advanceTimersByTime(60_000);
-    expect(seen).toEqual(["tipoff"]);
+    expect(seen).toEqual(["sync", "tipoff"]);
     feed.start();
     vi.advanceTimersByTime(60_000);
-    expect(seen).toEqual(["tipoff"]);
+    expect(seen).toEqual(["sync", "tipoff"]);
   });
 
   it("a listener that calls step during delivery does not double-advance", () => {
@@ -130,7 +130,55 @@ describe("createReplayFeed", () => {
     vi.advanceTimersByTime(0);
     vi.advanceTimersByTime(2000);
     vi.advanceTimersByTime(3000);
-    expect(kinds).toEqual(["tipoff", "score", "block", "score"]);
+    expect(kinds).toEqual(["sync", "tipoff", "score", "block", "score"]);
+  });
+
+  it("delivers sync synchronously inside the first start, before any timer", () => {
+    const { feed, events } = collect();
+    feed.start();
+    expect(events.map((e) => e.kind)).toEqual(["sync"]);
+    vi.advanceTimersByTime(0);
+    expect(events.map((e) => e.kind)).toEqual(["sync", "tipoff"]);
+  });
+
+  it("does not repeat sync when resuming after a pause", () => {
+    const { feed, events } = collect();
+    feed.start();
+    vi.advanceTimersByTime(0);
+    feed.pause();
+    feed.start();
+    vi.advanceTimersByTime(2000);
+    expect(events.map((e) => e.kind)).toEqual(["sync", "tipoff", "score"]);
+  });
+
+  it("a listener that calls step on sync does not double-advance or leak a timer", () => {
+    const feed = createReplayFeed(testGame, { myPlayerId: "h1", speed: 10 });
+    const kinds: string[] = [];
+    feed.onEvent((e) => {
+      kinds.push(e.kind);
+      if (e.kind === "sync") feed.step();
+    });
+    feed.start();
+    expect(kinds).toEqual(["sync", "tipoff"]);
+    vi.advanceTimersByTime(0);
+    expect(kinds).toEqual(["sync", "tipoff"]);
+    vi.advanceTimersByTime(2000);
+    expect(kinds).toEqual(["sync", "tipoff", "score"]);
+    feed.stop();
+    vi.advanceTimersByTime(60_000);
+    expect(kinds).toEqual(["sync", "tipoff", "score"]);
+  });
+
+  it("a listener that calls stop on sync gets nothing further", () => {
+    const feed = createReplayFeed(testGame, { myPlayerId: "h1", speed: 10 });
+    const kinds: string[] = [];
+    feed.onEvent((e) => {
+      kinds.push(e.kind);
+      if (e.kind === "sync") feed.stop();
+    });
+    feed.start();
+    vi.advanceTimersByTime(60_000);
+    expect(kinds).toEqual(["sync"]);
   });
 });
 

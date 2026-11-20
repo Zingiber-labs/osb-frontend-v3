@@ -17,10 +17,12 @@ type Props = {
   playerName: string;
   feed: Feed | null;
   onExit: () => void;
+  /** One-line status shown top center, above the mission card (for example while the live feed reconnects). */
+  notice?: string;
 };
 
 /** Cinematic heads-up display: four corners plus center lanes, over the scene. Only Exit takes pointer events. */
-export function HudOverlay({ state, game, myTeamId, playerName, feed, onExit }: Props) {
+export function HudOverlay({ state, game, myTeamId, playerName, feed, onExit, notice }: Props) {
   const entries = usePlayLog(feed);
   const card = useMissionCard(state, { playerName, matchup: `${game.home.abbreviation} vs ${game.away.abbreviation}` });
   return (
@@ -31,7 +33,9 @@ export function HudOverlay({ state, game, myTeamId, playerName, feed, onExit }: 
       <div className="absolute right-3 top-3 md:right-6 md:top-6">
         <ScorePanel clock={state.clock} game={game} myTeamId={myTeamId} stats={state.myPlayerStats} />
       </div>
-      <div className="absolute inset-x-[22%] top-[12%] flex justify-center lg:inset-x-[18%]">
+      {/* The notice shares the card lane: below the corner panels by construction, and the card moves down while it shows. */}
+      <div className="absolute inset-x-[22%] top-[12%] flex flex-col items-center gap-2 lg:inset-x-[18%]">
+        <p role="status" aria-live="polite" className="text-center font-display text-xs tracking-[0.2em] text-hud-chrome empty:hidden md:tracking-[0.4em]">{notice ?? ""}</p>
         <MissionCard card={card} />
       </div>
       <div className="absolute bottom-3 left-3 md:bottom-6 md:left-6">
