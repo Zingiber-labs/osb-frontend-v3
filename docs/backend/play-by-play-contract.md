@@ -60,7 +60,7 @@ All ids are the backend's numeric game and player ids, sent as strings where the
 { "gameId": 21718083, "status": "retrying", "lastSyncedAt": null, "retryInMs": 10000, "message": "The live feed is temporarily unavailable. Retrying." }
 ```
 - Sent instead of plays while the server retries the provider (backoff grows: 10 s, 20 s, 40 s). The client shows the status and keeps the scene; it extends its header wait by `retryInMs` when the status arrives before `gameInfo`.
-- Any status other than `retrying`, or any `gameInfo` or `gamePlay`, clears it on the client.
+- Any status other than `retrying`, or any `gameInfo`, `gamePlay`, `gameSyncComplete` or `gameReset`, clears it on the client.
 
 ## Grading (`POST /missions/process-game`)
 - Live mode only, and only after `gameInfo` arrives; replay mode never posts.

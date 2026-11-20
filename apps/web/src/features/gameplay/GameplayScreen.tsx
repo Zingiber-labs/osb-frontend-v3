@@ -49,9 +49,11 @@ export function GameplayScreen({ gameId, playerId }: Props) {
   const state = useScenario(mission && feed ? feed : null, mission ?? PLACEHOLDER_MISSION, renderer);
   const finished = state.status === "won" || state.status === "lost";
 
+  const [showResult, setShowResult] = useState(false);
   // Start without waiting for the game header: in live mode the header only arrives after start() subscribes,
-  // and the live feed buffers plays until it does; the replay feed's first event is the tipoff.
-  const canStart = Boolean(mission && feed && renderer && !feedFailed);
+  // and the live feed buffers plays until it does; the replay feed delivers sync and then the tipoff.
+  // Never after the result: the feed was stopped when the overlay showed, and a restart would resubscribe.
+  const canStart = Boolean(mission && feed && renderer && !feedFailed && !showResult);
   useEffect(() => {
     if (!canStart || !feed) return;
     feed.start();
@@ -62,7 +64,6 @@ export function GameplayScreen({ gameId, playerId }: Props) {
     if (feedFailed && feed) feed.stop();
   }, [feedFailed, feed]);
 
-  const [showResult, setShowResult] = useState(false);
   useEffect(() => {
     if (!finished) return;
     let cancelled = false;
