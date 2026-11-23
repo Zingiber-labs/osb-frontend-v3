@@ -29,8 +29,10 @@ describe("isGraded", () => {
     expect(isGraded({ missionsCompleted: false, processedMissions: 1 }, false)).toBe(false);
     expect(isGraded({ missionsCompleted: false, processedMissions: 1 }, true)).toBe(true);
   });
-  it("is not graded with nothing processed", () => {
-    expect(isGraded({ missionsCompleted: false, processedMissions: 0 }, true)).toBe(false);
+  it("treats nothing processed as a failed verdict at the buzzer, and as not yet mid-game", () => {
+    // The backend answers "No active missions to process" once the mission was graded earlier or is not active for this game.
+    expect(isGraded({ missionsCompleted: false, processedMissions: 0 }, true)).toBe(true);
+    expect(isGraded({ missionsCompleted: false, processedMissions: 0 }, false)).toBe(false);
   });
   it("is graded as completed at the buzzer when the mission was already completed earlier", () => {
     expect(isGraded({ processedMissions: 0, missionsCompleted: true }, true)).toBe(true);

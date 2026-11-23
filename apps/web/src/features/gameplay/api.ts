@@ -62,7 +62,8 @@ export function isGraded(res: ProcessGameResponse, gameFinished: boolean): boole
   if (res.done === true || res.status === "completed") return true;
   const processed = res.processedMissions ?? 0;
   if (processed > 0 && res.missionsCompleted === true) return true;
-  // Nothing left to process: only a verdict at the buzzer, when the mission was already completed earlier.
-  if (processed === 0) return gameFinished && res.missionsCompleted === true;
+  // Nothing left to process is final at the buzzer whatever the flag says: the mission was graded earlier (completed
+  // or failed) or is not active for this game, and no later poll can change that. Mid-game it only means "not yet".
+  if (processed === 0) return gameFinished;
   return res.missionsCompleted === false && gameFinished;
 }
