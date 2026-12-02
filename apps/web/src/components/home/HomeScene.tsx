@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 type Screen = {
   label: string;
   href: string;
+  /** Marks this screen as a stop on the welcome tour. */
+  tourId: string;
   defaultSrc: string;
   activeSrc: string;
 
@@ -23,6 +25,7 @@ const SCREENS: Screen[] = [
   {
     label: "HANGAR",
     href: "/missions",
+    tourId: "hangar",
     defaultSrc: "/img/menu/hangar-v2.svg",
     activeSrc: "/img/menu/hangar-active.png",
     x: 700,
@@ -33,6 +36,7 @@ const SCREENS: Screen[] = [
   {
     label: "STORE",
     href: "/store",
+    tourId: "store",
     defaultSrc: "/img/menu/store-v2.svg",
     activeSrc: "/img/menu/store-active.png",
     x: 595,
@@ -43,6 +47,7 @@ const SCREENS: Screen[] = [
   {
     label: "INVENTORY",
     href: "/inventory",
+    tourId: "inventory",
     defaultSrc: "/img/menu/inventory-v2.svg",
     activeSrc: "/img/menu/inventory-active.png",
     x: 615,
@@ -115,6 +120,7 @@ export default function HomeScene() {
           <g
             key={s.href}
             className="screen-hotspot"
+            data-tour={s.tourId}
             onClick={() => router.push(s.href)}
             role="button"
             tabIndex={0}

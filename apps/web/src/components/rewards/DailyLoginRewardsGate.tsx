@@ -19,6 +19,7 @@ import {
 } from "@/hooks/events-daily-login/useDailyLoginEvent";
 import { useProfileData } from "@/hooks/profile/useProfile";
 import { useDailyLoginRewardsGate } from "@/hooks/rewards/useDailyLoginRewardsGate";
+import { useTour } from "@/features/tour/useTour";
 import { EventsResponseItem, EventStep } from "@/types/event";
 
 function mapStepsToDailyRewards(steps: EventStep[]): DailyReward[] {
@@ -63,6 +64,7 @@ export default function DailyLoginRewardsGate() {
   const { data: session, isLoading: isSessionLoading } = useSession();
   const { data: profile } = useProfileData();
   const queryClient = useQueryClient();
+  const { isActive: isTourActive } = useTour();
   const [currentEventIndex, setCurrentEventIndex] = useState(0);
 
   const { open, setOpen } = useDailyLoginRewardsGate({
@@ -153,8 +155,14 @@ export default function DailyLoginRewardsGate() {
 
   if (isSessionLoading) return null;
 
+  // The welcome tour goes first; the rewards open once it is finished or skipped.
   const canShowModal =
-    open && !isLoading && !isError && events.length > 0 && !!currentEvent;
+    open &&
+    !isTourActive &&
+    !isLoading &&
+    !isError &&
+    events.length > 0 &&
+    !!currentEvent;
 
   return (
     <>

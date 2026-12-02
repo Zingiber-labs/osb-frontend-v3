@@ -16,6 +16,8 @@ type HoverImageProps = {
   className?: string;
   style?: React.CSSProperties;
   tooltipOffset?: number;
+  /** Marks this image as a stop on the welcome tour. */
+  tourId?: string;
 };
 
 export function HoverImage({
@@ -29,6 +31,7 @@ export function HoverImage({
   className = "",
   style,
   tooltipOffset = -height / 7,
+  tourId,
 }: HoverImageProps) {
   const [hover, setHover] = useState(false);
 
@@ -46,6 +49,7 @@ export function HoverImage({
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       title={alt}
+      data-tour={tourId}
     >
       <Tooltip>
         <TooltipTrigger asChild>

@@ -46,6 +46,7 @@ export default function Home() {
             <Link href="/missions" passHref>
               <Button
                 variant="outline"
+                data-tour="hangar"
                 className="h-[72px] w-full justify-start gap-3 border-primary bg-[#FF6B2F3D] text-lg text-orange"
               >
                 <Image
@@ -61,6 +62,7 @@ export default function Home() {
             <Link href="/inventory" passHref>
               <Button
                 variant="outline"
+                data-tour="inventory"
                 className="h-[72px] w-full justify-start gap-3 border-primary bg-[#FF6B2F3D] text-lg text-orange"
               >
                 <Image
@@ -76,6 +78,7 @@ export default function Home() {
             <Link href="/store" passHref>
               <Button
                 variant="outline"
+                data-tour="store"
                 className="h-[72px] w-full justify-start gap-3 border-primary bg-[#FF6B2F3D] text-lg text-orange"
               >
                 <Image
@@ -91,6 +94,7 @@ export default function Home() {
             <Link href="/profile" passHref>
               <Button
                 variant="outline"
+                data-tour="profile"
                 className="h-[72px] w-full justify-start gap-3 border-primary bg-[#FF6B2F3D] text-lg text-orange"
               >
                 <Image
@@ -110,6 +114,7 @@ export default function Home() {
               <TooltipTrigger asChild>
                 <FloatingActionButton
                   ariaLabel="Open events"
+                  data-tour="events"
                   onClick={() => setIsEventsOpen(true)}
                   icon={<CalendarDays className="h-5 w-5 text-white" />}
                 />
@@ -121,6 +126,7 @@ export default function Home() {
               <TooltipTrigger asChild>
                 <FloatingActionButton
                   ariaLabel="Leaderboard"
+                  data-tour="leaderboard"
                   onClick={() => router.push("/ranking")}
                   icon={<Trophy className="h-5 w-5 text-white" />}
                 />
@@ -178,6 +184,7 @@ export default function Home() {
             height={400}
             className="absolute z-30"
             href="/profile"
+            tourId="profile"
             style={{ left: "6%", bottom: "0%" }}
             tooltipOffset={0}
           />
@@ -207,6 +214,7 @@ export default function Home() {
               <TooltipTrigger asChild>
                 <FloatingActionButton
                   ariaLabel="Open events"
+                  data-tour="events"
                   onClick={() => setIsEventsOpen(true)}
                   icon={<CalendarDays className="h-6 w-6 text-white" />}
                 />
@@ -218,6 +226,7 @@ export default function Home() {
               <TooltipTrigger asChild>
                 <FloatingActionButton
                   ariaLabel="Leaderboard"
+                  data-tour="leaderboard"
                   onClick={() => router.push("/ranking")}
                   icon={<Trophy className="h-6 w-6 text-white" />}
                 />
