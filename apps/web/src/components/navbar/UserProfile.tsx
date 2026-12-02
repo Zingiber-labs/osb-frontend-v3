@@ -79,7 +79,7 @@ const UserProfile = ({
         "max-w-full",
       ].join(" ")}
     >
-      <div className="hidden sm:flex items-center gap-4">
+      <div data-tour="balances" className="hidden sm:flex items-center gap-4">
         <div className="flex items-center justify-center gap-2 select-none">
           <Image
             src="/img/xp.svg"
