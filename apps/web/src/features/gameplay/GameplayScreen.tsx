@@ -99,6 +99,12 @@ export function GameplayScreen({ gameId, playerId }: Props) {
     router.push("/hangar");
   };
 
+  // After the result the mission is over: /hangar is the pick-a-player step, the mission picker is /missions.
+  const exitAfterResult = () => {
+    feed?.stop();
+    router.push("/missions");
+  };
+
   if (active.isError && !lockedMission) {
     return (
       <section className="flex h-dvh flex-col items-center justify-center gap-4 bg-slate-950 p-8 text-center text-slate-100">
@@ -158,7 +164,7 @@ export function GameplayScreen({ gameId, playerId }: Props) {
       )}
       <ScenarioCanvas onReady={handleReady} />
       {showResult && mission ? (
-        <ResultOverlay state={state} mission={mission} grading={grading} primaryAction={{ label: "Back to hangar", onClick: exit }} />
+        <ResultOverlay state={state} mission={mission} grading={grading} primaryAction={{ label: "Back to hangar", onClick: exitAfterResult }} />
       ) : null}
     </section>
   );

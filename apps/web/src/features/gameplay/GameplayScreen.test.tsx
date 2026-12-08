@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -197,5 +197,25 @@ describe("GameplayScreen", () => {
     });
     await waitFor(() => expect(screen.getByText(/mission (success|failed)/i)).toBeInTheDocument());
     expect(fakeFeed.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns to the missions screen from the result so the player can pick a new mission", async () => {
+    let listener: ((e: { kind: string; at?: unknown }) => void) | null = null;
+    const fakeFeed = { start: vi.fn(), stop: vi.fn(), pause: vi.fn(), step: vi.fn(), onEvent: vi.fn((cb: (e: never) => void) => { listener = cb as typeof listener; return () => {}; }) };
+    const game = { id: "1", date: "d", home: { id: "H", name: "H", abbreviation: "HOM", players: [{ id: "p1", name: "P One" }] }, away: { id: "A", name: "A", abbreviation: "AWY", players: [] } };
+    canvasCallsReady.current = true;
+    activeMission.mockReturnValue(pointsMission);
+    gameFeed.mockReturnValue({ feed: fakeFeed, game, myPlayerId: "p1", mode: "live", error: null, status: null });
+    render(<GameplayScreen gameId="1" playerId="p1" />);
+    await waitFor(() => expect(fakeFeed.start).toHaveBeenCalled());
+    const at = { period: 4, secondsLeft: 0, home: 90, away: 80 };
+    act(() => {
+      listener!({ kind: "sync" });
+      listener!({ kind: "tipoff", at });
+      listener!({ kind: "final", at });
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /back to hangar/i }));
+    expect(push).toHaveBeenCalledWith("/missions");
+    expect(push).not.toHaveBeenCalledWith("/hangar");
   });
 });
